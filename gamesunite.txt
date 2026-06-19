@@ -1,0 +1,92 @@
+print("starting patch")
+
+local patch = {
+    RecoilIncrement     = 0,
+    RecoilCameraRatio   = 0,
+    Bullets_Spread      = 0,
+}
+
+for key, val in pairs(patch) do
+    setgc(key, val)
+end
+
+print("patched")
+
+local URL = "https://raw.githubusercontent.com/artxficial/matchastuff/main/esp_utility.lua"
+local success, err = pcall(function() loadstring(game:HttpGet(URL))() end)
+
+if not success or not ESP_Utility then
+    return
+end
+
+ESP_Utility.BuildVisualTracker = function(self)
+    self:_CreateSquare()
+    
+    self:AddText("Name", self.Color, "Player")
+end
+
+local Workspace = game:GetService("Workspace")
+local PlayerModels = Workspace:WaitForChild("Playermodels")
+local activeTrackers = {}
+
+local function getDirectPartInstance(model)
+    local accessoriesFolder = model:FindFirstChild("Accessories")
+    if accessoriesFolder then
+        local items = accessoriesFolder:GetChildren()
+        for _, item in ipairs(items) do
+            if item:IsA("BasePart") then
+                return item
+            end
+        end
+    end
+    return nil
+end
+
+local function processAndTrack(model)
+    local playerKey = model.Name
+    if activeTrackers[playerKey] ~= nil then return end
+    
+    local targetPart = getDirectPartInstance(model)
+    if not targetPart then return end
+    
+    local tracker = ESP_Utility.NewTracker(targetPart)
+    if not tracker then return end
+    
+    activeTrackers[playerKey] = tracker
+end
+
+task.spawn(function()
+    while true do
+        local success, currentCharacters = pcall(function()
+            return PlayerModels:GetChildren()
+        end)
+        
+        if success and currentCharacters then
+            local activeNow = {}
+            
+            for _, character in ipairs(currentCharacters) do
+                if character:IsA("Model") then
+                    activeNow[character.Name] = true
+                    processAndTrack(character)
+                end
+            end
+            
+            for trackedName, tracker in pairs(activeTrackers) do
+                if not activeNow[trackedName] then
+                    if type(tracker.Destroy) == "function" then
+                        pcall(function() tracker:Destroy() end)
+                    elseif type(tracker.Remove) == "function" then
+                        pcall(function() tracker:Remove() end)
+                    end
+                    activeTrackers[trackedName] = nil
+                end
+            end
+        end
+        
+        task.wait(1.0)
+    end
+end)
+
+pcall(function()
+    notify("Loaded")
+end)
